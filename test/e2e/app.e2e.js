@@ -148,6 +148,33 @@ test('Übersicht und Jahresansicht mit Kategorie-Link', async () => {
   noErrors('Übersicht');
 });
 
+test('Erfassen: nach Topf und Kategorie filtern', async () => {
+  const d = `${year}-${String(today.getMonth() + 1).padStart(2, '0')}-01`;
+  await page.evaluate(async (date) => {
+    await fetch('/api/tx', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Budget': '1' },
+      body: JSON.stringify([
+        { date, amount: 30, pot: 'sporadisch', cat: 'Geschenke', note: 'Testgeschenk', account: '' },
+        { date, amount: 80, pot: 'sporadisch', cat: 'Auto', note: 'Testservice', account: '' },
+      ]) });
+  }, d);
+  await go('erfassen');
+  await page.reload(); // neue Buchungen laden
+  await page.waitForSelector('.view');
+  await page.click('.month-head .seg >> text=Jahr');
+  await page.click('.pot-tile:has-text("Sporadisch")');
+  const chips = page.locator('.cat-chips');
+  await chips.waitFor();
+  assert.match(await chips.innerText(), /Geschenke/);
+  await chips.locator('.chip', { hasText: 'Geschenke' }).click();
+  await page.waitForSelector('.cat-summary');
+  assert.equal(await page.locator('.tx', { hasText: 'Testgeschenk' }).count(), 1);
+  assert.equal(await page.locator('.tx', { hasText: 'Testservice' }).count(), 0);
+  await page.locator('.cat-chips .chip', { hasText: 'Alle' }).click();
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.tx', { hasText: 'Testservice' }).count(), 1);
+  noErrors('Kategorie-Filter');
+});
+
 test('Handy-Ansicht: kein seitliches Scrollen, Tab-Leiste unten', async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   for (const tab of ['erfassen', 'uebersicht', 'budget', 'import', 'einstellungen']) {
@@ -168,8 +195,8 @@ test('Über Kässeli: Version, Änderungen, Aktualisieren ausgeschaltet', async 
   await about.locator('summary', { hasText: 'Was ist neu?' }).click();
   await page.waitForSelector('.about .cl-entry');
   await about.locator('button', { hasText: 'Nach Updates suchen' }).click();
-  await page.waitForSelector('.update-box p');
-  assert.match(await page.locator('.update-box').innerText(), /ausgeschaltet/);
+  // warten, bis die Antwort da ist (zuerst steht kurz «Frage GitHub …»)
+  await page.waitForFunction(() => /ausgeschaltet/.test(document.querySelector('.update-box')?.textContent || ''), null, { timeout: 10000 });
   noErrors('Über Kässeli');
 });
 

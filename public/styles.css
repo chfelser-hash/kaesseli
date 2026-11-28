@@ -389,6 +389,9 @@ table.acc-table tr.clickable:hover { background: var(--line-2); }
 table.acc-table tr.on { background: color-mix(in srgb, var(--accent) 10%, var(--card)); }
 table.acc-table tr.on th { color: var(--accent); }
 .list-tools .chip { white-space: nowrap; flex: none; }
+.cat-chips { margin: .6rem 0 .2rem; }
+.cat-chips .chip small { opacity: .7; font-variant-numeric: tabular-nums; }
+.cat-chips .chip.sub:not(.on) { border-style: dashed; }
 
 .month-head .segs { flex: none; }
 .month-head.range { flex-wrap: wrap; align-items: flex-end; }

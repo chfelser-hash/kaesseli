@@ -396,6 +396,43 @@ function monthPanel() {
     }
     return set;
   })();
+  // Kategorie-Auswahl: erscheint, sobald ein Topf gewählt ist (Budget-Posten, darunter ihre Unterkategorien)
+  const catChips = (() => {
+    const pot = potMap.get(filterPot);
+    if (!pot) return null;
+    const byCat = new Map();
+    for (const t of txMonth) {
+      if (t.pot !== pot.key) continue;
+      const e = byCat.get(t.cat || '') || { n: 0, sum: 0 };
+      e.n++; e.sum += t.amount;
+      byCat.set(t.cat || '', e);
+    }
+    const kids = (name) => pot.lines.filter((l) => l.name !== name && parentOf(pot, l) === name).map((l) => l.name);
+    const isKid = new Set(pot.lines.filter((l) => parentOf(pot, l)).map((l) => l.name));
+    const single = pot.lines.filter((l) => lineYearly(l) !== 0).length === 1; // dann zählt «ohne Kategorie» zum einzigen Posten
+    const entries = [];
+    const add = (name, sub, e) => { if (e.n || filterCat === name) entries.push({ name, sub, ...e }); };
+    for (const l of pot.lines) {
+      if (isKid.has(l.name)) continue;
+      const own = { ...(byCat.get(l.name) || { n: 0, sum: 0 }) };
+      if (single && lineYearly(l) !== 0 && byCat.has('')) { own.n += byCat.get('').n; own.sum += byCat.get('').sum; }
+      const total = kids(l.name).reduce((a, k) => { const e = byCat.get(k); return e ? { n: a.n + e.n, sum: a.sum + e.sum } : a; }, own);
+      add(l.name, false, total);
+      for (const k of kids(l.name)) add(k, true, byCat.get(k) || { n: 0, sum: 0 });
+    }
+    // Kategorien ohne Budget-Posten (z.B. umbenannt) und Buchungen ohne Kategorie
+    const known = new Set(pot.lines.map((l) => l.name));
+    for (const [c, e] of byCat) if (c && !known.has(c)) add(c, false, e);
+    if (byCat.has('') && !single) add('', false, byCat.get(''));
+    if (entries.length < 2 && filterCat === null) return null;
+    return h('div', { class: 'chips small cat-chips', role: 'group', 'aria-label': 'Nach Kategorie filtern', style: { '--c': pot.color } },
+      h('button', { class: 'chip' + (filterCat === null ? ' on' : ''), onclick: () => { filterCat = null; render(); } }, `Alle ${pot.name}`),
+      entries.map((e) => h('button', {
+        class: 'chip' + (e.sub ? ' sub' : '') + (filterCat === e.name ? ' on' : ''),
+        title: `${e.n === 1 ? '1 Buchung' : e.n + ' Buchungen'} · CHF ${fmt(e.sum)}`,
+        onclick: () => { filterCat = filterCat === e.name ? null : e.name; render(); },
+      }, e.sub ? '↳ ' : null, e.name || 'Ohne Kategorie', h('small', null, ' ' + fmt0(e.sum)))));
+  })();
   const visibleRows = () => {
     let rows = txMonth;
     if (filterPot) rows = rows.filter((t) => t.pot === filterPot);
@@ -466,6 +503,7 @@ function monthPanel() {
   return h('section', { class: 'card month' },
     head,
     pots.length ? (isRange ? rangeTiles : tiles) : h('p', { class: 'empty' }, isRange ? 'Für diesen Zeitraum gibt es kein Budget.' : `Für ${isYear ? view.year : y} gibt es noch kein Budget. Lege es im Tab «Budget» an.`),
+    catChips,
     isYear && filterPot && filterCat !== null ? catSummary(txMonth, potMap.get(filterPot), filterCat, today, catSet) : null,
     isRange ? h('p', { class: 'hint period' }, `${periodLabel} · ${txMonth.length === 1 ? '1 Buchung' : txMonth.length + ' Buchungen'} · Total CHF ${fmt(txMonth.reduce((a, t) => a + t.amount, 0))}`) : null,
     accountTable(txMonth, yearBudget),

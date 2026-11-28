@@ -3,6 +3,9 @@
 Neueste Version zuoberst. Format: `## Version – Datum`, darunter je eine Zeile pro Änderung.
 Die Version steht auch in `package.json` und unter «Mehr → Über Kässeli».
 
+## 1.1.0 – 2026-11-28
+- Neu: Kategorie-Filter unter «Erfassen» – nach Tippen auf eine Topf-Kachel (z.B. Ferien) erscheinen die Kategorien mit Betrag (z.B. Rom), Unterkategorien mit ↳. In Jahr, Monat und Abrechnung.
+
 ## 1.0.0 – 2026-10-30
 - Erste Version mit Versionsnummer – unter «Mehr → Über Kässeli» sieht man, welcher Stand läuft, und die App meldet neue Versionen.
 - Neu: «Nach Updates suchen / Jetzt aktualisieren» – neue Versionen ohne SSH einspielen; Kässeli sichert vorher und startet von selbst neu. Zurück zu einer früheren Version ebenfalls möglich.
