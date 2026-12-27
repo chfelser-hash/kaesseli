@@ -292,6 +292,11 @@ export function extraMonths(freq) {
  * Geldfluss eines Budgetjahres: Was kommt jeden Monat rein, was muss jeden Monat auf die Konten,
  * und was gleicht der 13. Lohn (bzw. andere Einmalzahlungen) aus?
  */
+/** Wird der Posten direkt im Fälligkeitsmonat bezahlt (statt monatlich zurückgelegt)? */
+export function isDirect(pot, line) {
+  return !!line.direct && pot.kind !== 'saving' && extraMonths(Number(line.freq) || 12).length > 0 && Number(line.freq) !== 13;
+}
+
 export function cashflow(y) {
   const f = (l) => Number(l.freq) || 12;
   const incomeMonthly = y.income.filter((l) => f(l) >= 12).reduce((a, l) => a + lineValue(l), 0);
@@ -306,11 +311,24 @@ export function cashflow(y) {
     extras.push({ name: f(l) === 13 ? `${l.name || 'Lohn'}: 13. Monatslohn (${when})` : `${l.name || 'Einmalzahlung'} (${when})`, amount: v * months.length });
   }
   const incomeExtra = extras.reduce((a, e) => a + e.amount, 0);
+  // «direkt»: jährliche/halbjährliche Posten, die im Fälligkeitsmonat aus der Einmalzahlung bezahlt statt monatlich zurückgelegt werden
+  const directItems = [];
+  const directByMonth = Array(12).fill(0);
   const pots = y.pots.map((p) => {
     const running = p.lines.filter((l) => f(l) === 12).reduce((a, l) => a + lineValue(l), 0);
-    const reserve = p.lines.filter((l) => f(l) !== 12).reduce((a, l) => a + lineYearly(l) / 12, 0);
-    return { key: p.key, name: p.name, color: p.color, account: p.account, running, reserve, monthly: running + reserve, yearly: potYearly(p) };
+    const reserve = p.lines.filter((l) => f(l) !== 12 && !isDirect(p, l)).reduce((a, l) => a + lineYearly(l) / 12, 0);
+    const potDirectByMonth = Array(12).fill(0);
+    for (const l of p.lines) {
+      if (!isDirect(p, l) || !lineYearly(l)) continue;
+      const months = extraMonths(f(l));
+      const per = lineYearly(l) / months.length;
+      for (const m of months) { potDirectByMonth[m - 1] += per; directByMonth[m - 1] += per; }
+      directItems.push({ name: l.name || p.name, pot: p.name, amount: lineYearly(l), when: months.map((m) => MONTHS_SHORT[m - 1]).join('/'), saving: !!l.saving });
+    }
+    const direct = potDirectByMonth.reduce((a, v) => a + v, 0);
+    return { key: p.key, name: p.name, color: p.color, account: p.account, running, reserve, direct, directByMonth: potDirectByMonth, monthly: running + reserve, yearly: potYearly(p) };
   });
+  const directYearly = directItems.reduce((a, d) => a + d.amount, 0);
   const outMonthly = pots.reduce((a, p) => a + p.monthly, 0);
   const outYearly = pots.reduce((a, p) => a + p.yearly, 0);
   const monthBalance = incomeMonthly - outMonthly;
@@ -324,7 +342,7 @@ export function cashflow(y) {
   const savingTargetMonthly = savingPots.reduce((a, p) => a + p.monthly, 0);
   const savingTargetYearly = savingPots.reduce((a, p) => a + p.yearly, 0);
   const savingMonthly = incomeMonthly - spendMonthly; // bleibt jeden Monat fürs Sparen
-  const savingYearly = savingMonthly * 12 + incomeExtra; // inkl. 13. Lohn
+  const savingYearly = savingMonthly * 12 + incomeExtra - directYearly; // inkl. 13. Lohn, abzüglich direkt bezahlter Posten
   // Feste Spar-Posten in anderen Töpfen (z.B. Säule 3a in den Fixkosten)
   const fixedSaving = [];
   for (const p of y.pots) {
@@ -334,16 +352,16 @@ export function cashflow(y) {
   const fixedSavingYearly = fixedSaving.reduce((a, x) => a + x.yearly, 0);
   for (const p of pots) {
     const src = y.pots.find((x) => x.key === p.key);
-    p.savingMonthly = savingKeys.has(p.key) ? 0 : src.lines.filter((l) => l.saving).reduce((a, l) => a + lineYearly(l) / 12, 0);
+    p.savingMonthly = savingKeys.has(p.key) ? 0 : src.lines.filter((l) => l.saving && !isDirect(src, l)).reduce((a, l) => a + lineYearly(l) / 12, 0);
   }
   return {
     incomeMonthly, extras, incomeExtra, pots, outMonthly, outYearly, monthBalance,
     incomeYearly, yearBalance: incomeYearly - outYearly,
     hasSaving: savingPots.length > 0, savingPots, spendPots, spendMonthly, spendYearly,
     savingTargetMonthly, savingTargetYearly, savingMonthly, savingYearly,
-    fixedSaving, fixedSavingYearly, extraByMonth,
-    // Erwartete Spar-Einzahlung pro Monat: Rest + Einmalzahlungen dieses Monats
-    savingExpectedByMonth: extraByMonth.map((x) => savingMonthly + x),
+    fixedSaving, fixedSavingYearly, extraByMonth, directItems, directYearly, directByMonth,
+    // Erwartete Spar-Einzahlung pro Monat: Rest + Einmalzahlungen dieses Monats − direkt bezahlte Posten
+    savingExpectedByMonth: extraByMonth.map((x, i) => savingMonthly + x - directByMonth[i]),
     totalSavingYearly: Math.max(0, savingYearly) + fixedSavingYearly,
     runningTotal: pots.reduce((a, p) => a + p.running, 0),
     reserveTotal: pots.reduce((a, p) => a + p.reserve, 0),

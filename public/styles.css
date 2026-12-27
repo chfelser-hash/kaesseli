@@ -504,6 +504,8 @@ table.cats td.share { font-size: .82rem; }
 .bar.thin { height: 4px; }
 
 table.lines select.parent-select { color: var(--ink-2); font-style: italic; }
+table.lines select.direct-select { display: block; margin-top: .25rem; font-size: .85rem; color: var(--ink-2); }
+table.lines select.direct-select.on { color: var(--ink); font-weight: 600; }
 table.lines th:nth-child(3)::after { content: ' / gehört zu'; text-transform: none; font-weight: 500; }
 
 /* Über Kässeli */

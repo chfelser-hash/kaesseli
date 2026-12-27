@@ -1,7 +1,7 @@
 // Tab «Budget»: Jahresbudget bearbeiten, neues Jahr aus Vorlage erstellen
 import { h, toast, modal, confirmDialog, debounce } from '../ui.js';
 import { state, api, render, setYear, yearList, reload } from '../app.js';
-import { FREQS, evalExpr, lineMonthly, lineYearly, parentOf, cashflow, monitorPot, fmt, fmt0 } from '../calc.js';
+import { FREQS, evalExpr, lineMonthly, lineYearly, parentOf, cashflow, monitorPot, fmt, fmt0, extraMonths, MONTHS_SHORT, isDirect } from '../calc.js';
 
 let draft = null; // Arbeitskopie des Jahres
 let draftYear = null;
@@ -117,9 +117,11 @@ function lineRow(l, i, lines, rebuild, opts) {
   });
   calcFns.push(() => {
     const sub = !opts.income && lineYearly(l) === 0;
-    m.textContent = sub ? '–' : fmt(lineMonthly(l));
+    const direct = !opts.income && opts.pot && isDirect(opts.pot, l);
+    m.textContent = sub ? '–' : direct ? 'direkt' : fmt(lineMonthly(l));
+    m.title = direct ? 'Wird im Fälligkeitsmonat bezahlt, nicht monatlich zurückgelegt' : '';
     y.textContent = sub ? '–' : fmt(lineYearly(l));
-    m.classList.toggle('muted', sub);
+    m.classList.toggle('muted', sub || direct);
     y.classList.toggle('muted', sub);
     exprInput.classList.toggle('invalid', !Number.isFinite(evalExpr(l.expr)));
     exprInput.title = Number.isFinite(evalExpr(l.expr)) ? '= ' + fmt(evalExpr(l.expr)) : 'Ungültige Rechnung';
@@ -136,8 +138,19 @@ function lineRow(l, i, lines, rebuild, opts) {
         h('option', { value: '', selected: !current }, budgetLines.length ? 'eigene Kategorie' : 'Kategorie ohne Budget'),
         budgetLines.map((b) => h('option', { value: b.name, selected: b.name === current }, '↳ ' + (b.name || '…')))));
     } else {
-      freqCell.replaceChildren(h('select', { 'aria-label': 'Rhythmus', onchange: (e) => { l.freq = Number(e.target.value); changed(); } },
-        FREQS.filter((f) => opts.income || f.v !== 13).map((f) => h('option', { value: f.v, selected: f.v === Number(l.freq) }, f.label))));
+      const freqSel = h('select', { 'aria-label': 'Rhythmus', onchange: (e) => { l.freq = Number(e.target.value); changed(); fillFreq(); } },
+        FREQS.filter((f) => opts.income || f.v !== 13).map((f) => h('option', { value: f.v, selected: f.v === Number(l.freq) }, f.label)));
+      // Jährliche Posten: monatlich zurücklegen (Standard) oder direkt im Fälligkeitsmonat aus der Einmalzahlung bezahlen
+      const months = extraMonths(Number(l.freq) || 12);
+      const canDirect = !opts.income && opts.pot?.kind !== 'saving' && Number(l.freq) !== 12 && Number(l.freq) !== 13 && months.length;
+      const directSel = canDirect ? h('select', {
+        'aria-label': 'Bezahlung', class: 'direct-select' + (l.direct ? ' on' : ''),
+        title: 'zurücklegen: jeden Monat ein Zwölftel aufs Konto (z.B. Steuern, Serafe) · direkt: im Fälligkeitsmonat aus dem 13. Lohn bzw. der Einmalzahlung bezahlt (z.B. Säule 3a)',
+        onchange: (e) => { l.direct = e.target.value === '1'; e.target.classList.toggle('on', l.direct); changed(); },
+      },
+        h('option', { value: '', selected: !l.direct }, 'zurücklegen'),
+        h('option', { value: '1', selected: !!l.direct }, `direkt im ${months.map((m) => MONTHS_SHORT[m - 1]).join('/')}`)) : null;
+      freqCell.replaceChildren(freqSel, directSel);
     }
   };
   fillFreq();
@@ -274,11 +287,12 @@ function summaryCard() {
         ], h('div', null,
           row('bleibt fürs Sparen', sm, 'result ' + (sm < -0.5 ? 'neg' : sm < c.savingTargetMonthly - 0.5 ? 'short' : 'pos')),
           h('p', { class: 'hint target' }, `Ziel ${fmt0(c.savingTargetMonthly)} pro Monat`))),
-        step('2 · Einmal im Jahr', c.extras.length ? 'Geht vollständig aufs Sparkonto.' : 'Keine Einmalzahlungen budgetiert.', [
+        step('2 · Einmal im Jahr', c.directItems.length ? 'Einmalzahlungen abzüglich direkt bezahlter Posten gehen aufs Sparkonto.' : c.extras.length ? 'Geht vollständig aufs Sparkonto.' : 'Keine Einmalzahlungen budgetiert.', [
           ...c.extras.map((e) => row(e.name, e.amount, 'in')),
-        ], row('zusätzlich fürs Sparen', c.incomeExtra, 'result ' + (c.incomeExtra > 0.5 ? 'pos' : ''))),
+          ...c.directItems.map((d) => row(`${d.name} (direkt ${d.when})`, -d.amount, 'out')),
+        ], row('zusätzlich fürs Sparen', c.incomeExtra - c.directYearly, 'result ' + (c.incomeExtra - c.directYearly > 0.5 ? 'pos' : c.incomeExtra - c.directYearly < -0.5 ? 'neg' : ''))),
         step('3 · Sparen im Jahr', 'Monatlicher Rest × 12 plus Einmalzahlungen gegen das Sparziel.', [
-          row(`12 × ${fmt0(sm)} + ${fmt0(c.incomeExtra)}`, c.savingYearly, 'in'),
+          row(`12 × ${fmt0(sm)} ${c.incomeExtra - c.directYearly < 0 ? '−' : '+'} ${fmt0(Math.abs(c.incomeExtra - c.directYearly))}`, c.savingYearly, 'in'),
           row('Sparziel', -c.savingTargetYearly, 'out'),
         ], h('div', { class: 'flow-end' },
           row(diff < -0.5 ? 'unter dem Ziel' : 'über dem Ziel', diff, 'result ' + (diff < -0.5 ? 'neg' : 'pos')),
@@ -293,8 +307,9 @@ function summaryCard() {
           row('Lohn', c.incomeMonthly, 'in'),
           row('Überweisungen auf die Konten', -c.outMonthly, 'out'),
         ], row(mb < 0 ? 'fehlen pro Monat' : 'bleiben pro Monat', mb, 'result ' + (mb < -0.5 ? 'neg' : 'pos'))),
-        step('2 · Einmal im Jahr', c.extras.length ? 'Zusätzliche Zahlungen gleichen die Monate aus.' : 'Keine Einmalzahlungen budgetiert.', [
+        step('2 · Einmal im Jahr', c.extras.length || c.directItems.length ? 'Einmalzahlungen und direkt bezahlte Posten gleichen sich mit den Monaten aus.' : 'Keine Einmalzahlungen budgetiert.', [
           ...c.extras.map((e) => row(e.name, e.amount, 'in')),
+          ...c.directItems.map((d) => row(`${d.name} (direkt ${d.when})`, -d.amount, 'out')),
           row(mb < 0 ? '12 Monate Fehlbetrag' : '12 Monate Überschuss', mb * 12, mb < 0 ? 'out' : 'in'),
         ], row('bleiben nach Ausgleich', yb, 'result ' + (yb < -0.5 ? 'neg' : 'pos'))),
         step('3 · Ganzes Jahr', 'Kontrolle: Jahreseinkommen gegen alle Jahresausgaben.', [
@@ -307,7 +322,8 @@ function summaryCard() {
     const potRow = (p, saving) => h('tr', { class: saving ? 'saving' : '', style: { '--c': p.color } },
       h('th', null, h('span', { class: 'dot' }), p.name, p.account ? h('small', { class: 'muted' }, ' → ' + p.account) : null,
         saving ? h('small', { class: 'tag-rest' }, 'Rest am Zyklusende') : null,
-        !saving && p.savingMonthly ? h('small', { class: 'tag-rest' }, `davon Sparen ${fmt0(p.savingMonthly)}`) : null),
+        !saving && p.savingMonthly ? h('small', { class: 'tag-rest' }, `davon Sparen ${fmt0(p.savingMonthly)}`) : null,
+        !saving && p.direct ? h('small', { class: 'tag-rest', title: 'Wird im Fälligkeitsmonat direkt bezahlt und nicht monatlich zurückgelegt' }, `+ direkt ${fmt0(p.direct)}/Jahr`) : null),
       h('td', { class: 'num' }, saving ? '' : p.running ? fmt0(p.running) : '–'),
       h('td', { class: 'num' }, saving ? '' : p.reserve ? fmt0(p.reserve) : '–'),
       h('td', { class: 'num strong' }, saving ? `Ziel ${fmt0(p.monthly)}` : fmt0(p.monthly)),

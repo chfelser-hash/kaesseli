@@ -65,6 +65,24 @@ test('Budget bearbeiten wird automatisch gespeichert', async () => {
   noErrors('Budget');
 });
 
+test('Budget: jährlicher Posten «direkt» statt zurücklegen', async () => {
+  await go('budget');
+  const idx = await page.evaluate(() => [...document.querySelectorAll('.pot-edit')].findIndex((c) => c.querySelector('.pot-name').value === 'Haushalt'));
+  const card = page.locator('.pot-edit').nth(idx);
+  await card.locator('select[aria-label=Rhythmus]').first().selectOption('1');
+  await card.locator('select.direct-select').first().selectOption('1');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.textContent.includes('Gespeichert'), null, { timeout: 5000 });
+  assert.match(await page.locator('.summary').innerText(), /direkt Dez/);
+  await page.reload();
+  await page.waitForSelector('.view');
+  await go('budget');
+  assert.equal(await page.locator('.pot-edit').nth(idx).locator('select.direct-select').first().inputValue(), '1');
+  // zurückstellen, damit die folgenden Tests den monatlichen Posten haben
+  await page.locator('.pot-edit').nth(idx).locator('select[aria-label=Rhythmus]').first().selectOption('12');
+  await page.waitForFunction(() => document.querySelector('.save-status')?.textContent.includes('Gespeichert'), null, { timeout: 5000 });
+  noErrors('Budget direkt');
+});
+
 test('Ausgabe erfassen mit Rechnung, erscheint in Liste und Kacheln', async () => {
   await go('erfassen');
   await page.click('.month-head .seg >> text=Monat');

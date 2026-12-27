@@ -229,6 +229,34 @@ test('Geldfluss: feste Spar-Posten (z.B. Säule 3a)', () => {
   assert.equal(c.pots[0].savingMonthly, 100);
 });
 
+test('Geldfluss: jährlicher Posten direkt im Dezember statt zurücklegen', () => {
+  const y = {
+    income: [{ name: 'Lohn', expr: '1000', freq: 13 }],
+    pots: [
+      { key: 'a', name: 'Fix', lines: [{ name: 'Miete', expr: '500', freq: 12 }, { name: '3a', expr: '1200', freq: 1, saving: true, direct: true }, { name: 'Serafe', expr: '120', freq: 2, direct: true }] },
+      { key: 's', name: 'Sparen', kind: 'saving', lines: [{ name: 'Sparen', expr: '300', freq: 12 }] },
+    ],
+  };
+  const c = cashflow(y);
+  assert.equal(c.pots[0].reserve, 0); // nichts wird monatlich zurückgelegt
+  assert.equal(c.pots[0].direct, 1440);
+  assert.equal(c.pots[0].yearly, 500 * 12 + 1440);
+  assert.equal(c.savingMonthly, 500); // 1000 - 500
+  assert.equal(c.savingYearly, 500 * 12 + 1000 - 1440);
+  assert.equal(c.savingYearly - c.savingTargetYearly, c.yearBalance);
+  assert.equal(c.pots[0].savingMonthly, 0);
+  assert.equal(c.fixedSavingYearly, 1200); // zählt weiterhin als gespart
+  assert.equal(c.savingExpectedByMonth[5], 500 - 120); // Juni: Serafe
+  assert.equal(c.savingExpectedByMonth[11], 500 + 1000 - 1200 - 120); // Dezember: 13. Lohn - 3a - Serafe
+  assert.deepEqual(c.directItems.map((d) => d.when), ['Dez', 'Jun/Dez']);
+  // ohne Haken «direkt» unverändert: Rückstellung
+  delete y.pots[0].lines[1].direct;
+  assert.equal(cashflow(y).pots[0].reserve, 100);
+  // in Sparziel-Töpfen wirkt «direkt» nicht
+  y.pots[1].lines[0] = { name: 'Sparen', expr: '1200', freq: 1, direct: true };
+  assert.equal(cashflow(y).directItems.length, 1);
+});
+
 test('Sparen: erwartete Einzahlung pro Monat (13. Lohn im Dezember)', () => {
   const y = {
     income: [{ name: 'Lohn', expr: '1000', freq: 13 }],

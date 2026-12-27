@@ -16,7 +16,11 @@ export function renderUebersicht() {
   const cf = cashflow(y);
   const targetSum = cf.savingPots.reduce((a, p) => a + p.yearly, 0) || 1;
   const expectedFor = (p) => {
-    if (p.kind !== 'saving') return null;
+    if (p.kind !== 'saving') {
+      // Topf mit direkt bezahlten Posten: Soll im Fälligkeitsmonat statt gleichmässig verteilt
+      const cp = cf.pots.find((x) => x.key === p.key);
+      return cp?.direct ? { regular: cp.monthly, byMonth: cp.directByMonth.map((v) => cp.monthly + v) } : null;
+    }
     const share = (cf.savingPots.find((x) => x.key === p.key)?.yearly || 0) / targetSum;
     return { regular: cf.savingMonthly * share, byMonth: cf.savingExpectedByMonth.map((v) => v * share) };
   };

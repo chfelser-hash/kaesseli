@@ -3,6 +3,11 @@
 Neueste Version zuoberst. Format: `## Version – Datum`, darunter je eine Zeile pro Änderung.
 Die Version steht auch in `package.json` und unter «Mehr → Über Kässeli».
 
+## 1.2.0 – 2026-12-27
+- Neu im Budget: Jährliche, halbjährliche und quartalsweise Posten können «direkt» bezahlt werden statt monatlich zurückgelegt (z.B. Säule 3a aus dem 13. Lohn). Sie zählen dann nicht mehr zu den monatlichen Überweisungen, sondern werden in «Einmal im Jahr» im Fälligkeitsmonat abgezogen.
+- Standard bleibt «zurücklegen» – bestehende Posten ändern sich nicht.
+- Übersicht: Bei Töpfen mit direkten Posten steht das Soll im Fälligkeitsmonat statt gleichmässig verteilt.
+
 ## 1.1.0 – 2026-11-28
 - Neu: Kategorie-Filter unter «Erfassen» – nach Tippen auf eine Topf-Kachel (z.B. Ferien) erscheinen die Kategorien mit Betrag (z.B. Rom), Unterkategorien mit ↳. In Jahr, Monat und Abrechnung.
 
