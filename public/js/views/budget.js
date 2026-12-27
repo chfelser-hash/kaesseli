@@ -150,7 +150,7 @@ function lineRow(l, i, lines, rebuild, opts) {
       },
         h('option', { value: '', selected: !l.direct }, 'zurücklegen'),
         h('option', { value: '1', selected: !!l.direct }, `direkt im ${months.map((m) => MONTHS_SHORT[m - 1]).join('/')}`)) : null;
-      freqCell.replaceChildren(freqSel, directSel);
+      freqCell.replaceChildren(...[freqSel, directSel].filter(Boolean)); // replaceChildren(null) würde «null» als Text einfügen
     }
   };
   fillFreq();

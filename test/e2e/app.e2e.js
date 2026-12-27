@@ -73,6 +73,7 @@ test('Budget: jährlicher Posten «direkt» statt zurücklegen', async () => {
   await card.locator('select.direct-select').first().selectOption('1');
   await page.waitForFunction(() => document.querySelector('.save-status')?.textContent.includes('Gespeichert'), null, { timeout: 5000 });
   assert.match(await page.locator('.summary').innerText(), /direkt Dez/);
+  assert.doesNotMatch(await page.locator('.view.budget').innerText(), /\bnull\b|undefined|NaN/, 'Platzhalter-Text im Budget');
   await page.reload();
   await page.waitForSelector('.view');
   await go('budget');

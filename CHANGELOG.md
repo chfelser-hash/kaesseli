@@ -3,6 +3,9 @@
 Neueste Version zuoberst. Format: `## Version – Datum`, darunter je eine Zeile pro Änderung.
 Die Version steht auch in `package.json` und unter «Mehr → Über Kässeli».
 
+## 1.2.1 – 2026-12-27
+- Korrektur: Bei monatlichen Posten stand im Budget neben dem Rhythmus «null».
+
 ## 1.2.0 – 2026-12-27
 - Neu im Budget: Jährliche, halbjährliche und quartalsweise Posten können «direkt» bezahlt werden statt monatlich zurückgelegt (z.B. Säule 3a aus dem 13. Lohn). Sie zählen dann nicht mehr zu den monatlichen Überweisungen, sondern werden in «Einmal im Jahr» im Fälligkeitsmonat abgezogen.
 - Standard bleibt «zurücklegen» – bestehende Posten ändern sich nicht.
